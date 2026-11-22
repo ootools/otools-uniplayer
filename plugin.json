@@ -27,5 +27,6 @@
     { "ext": "mkv", "desc": "Matroska 视频", "mime": "video/x-matroska" },
     { "ext": "webm", "desc": "WebM 视频", "mime": "video/webm" },
     { "ext": "avi", "desc": "AVI 视频", "mime": "video/x-msvideo" }
-  ]
+  ],
+  "openSourceUrl": "https://github.com/ootools/otools-uniplayer"
 }

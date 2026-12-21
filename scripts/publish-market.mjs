@@ -80,30 +80,30 @@ export function validateAuthConfig(mode, env) {
   } else throw new Error('未知发布认证方式');
   if (env.OTOOLS_MARKET_API) httpsUrl(env.OTOOLS_MARKET_API);
 }
+export function platformPackageName(packid, version, suffix) {
+  return `${packid}-${version}-${suffix}.oplg`;
+}
 export function marketPayload(manifest, repo, tag, version, platforms = ['macos']) {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo || '')) throw new Error('GitHub 仓库名称无效');
-  const list = Array.isArray(platforms) ? platforms : [];
-  if (!list.length) throw new Error('至少需要一个已打包平台');
+  const list = Array.isArray(platforms) ? [...new Set(platforms)] : [];
+  const supported = new Set(['macos', 'windows']);
+  if (!list.length || list.some((platform) => !supported.has(platform))) throw new Error('至少需要一个受支持的已打包平台');
   const base = `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}`;
-  // logo 不能用 Release 资产下载链：GitHub 会 302 到 application/octet-stream +
-  // Content-Disposition: attachment，Chromium（OTools 的 WebView2）的 <img> 直接
-  // 拒载，市场上显示不出图标。改用 raw.githubusercontent.com 上同一 tag 的仓库
-  // 文件：返回 image/svg+xml，可直接渲染，且随 tag 固定不会漂移。
   const logo = `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(tag)}/logo.svg`;
   const payload = { ...productionManifest(manifest, version), logo,
-    supportMacos: list.includes('macos') || list.includes('macos-intel'),
-    supportWindows: list.includes('windows') || list.includes('windows-arm'),
-    supportLinux: list.includes('linux') || list.includes('linux-arm'),
+    supportMacos: list.includes('macos'), supportWindows: list.includes('windows'), supportLinux: false,
+    packageMode: 1,
   };
   const minVersion = String(manifest.minOToolsVersion || manifest.minOtoolsVersion || '').trim();
   delete payload.minOtoolsVersion;
   if (minVersion) payload.minOToolsVersion = minVersion;
-  // 本插件 sidecar 逐平台二进制 + 各平台媒体运行时，只有全部六平台资产齐全
-  // 才允许分包模式；首版仅 macOS 资产，走单合包。
-  payload.packageMode = 0;
-  payload.packageUrl = `${base}/${manifest.packid}-${version}.oplg`;
+  for (const platform of list) {
+    payload[`packageUrl${platform[0].toUpperCase()}${platform.slice(1)}`] = `${base}/${platformPackageName(manifest.packid, version, platform)}`;
+  }
+  payload.packageUrl = payload.packageUrlMacos || payload.packageUrlWindows;
   return payload;
 }
+
 export async function publishMarket(url, access, payload, fetcher = fetch) {
   const result = await jsonRequest(fetcher, url, { method: 'POST', headers: { Authorization: `Bearer ${token(access)}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   if (Number(result.code) !== 200) throw new Error('市场未返回明确的成功状态');

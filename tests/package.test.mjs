@@ -5,8 +5,10 @@ import { createHash } from 'node:crypto';
 import { validateRuntimeMetadata } from '../scripts/runtime-metadata.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { verifyExecutable, platforms } from '../scripts/package-common.mjs';
+import { productionManifest } from '../scripts/pack-plugin.mjs';
 
 const pack = new URL('../scripts/pack-plugin.mjs', import.meta.url);
 const verify = new URL('../scripts/verify-plugin.mjs', import.meta.url);
@@ -29,12 +31,14 @@ test('development package is local-only and verifies declared binary and checksu
   const executable = `${suffix}${process.platform === 'win32' ? '.exe' : ''}`;
   const path = join(root, 'bin', `player-${executable}`);
   await writeFile(path, Buffer.from('fixture binary'));
-  const result = spawnSync(process.execPath, [pack.pathname, '--root', root, '--dev'], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [fileURLToPath(pack), '--root', root, '--dev'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
-  const checked = spawnSync(process.execPath, [verify.pathname, '--root', root, '--dev'], { encoding: 'utf8' });
+  const checked = spawnSync(process.execPath, [fileURLToPath(verify), '--root', root, '--dev'], { encoding: 'utf8' });
   assert.equal(checked.status, 0, checked.stderr);
+  const archived = spawnSync(process.execPath, [fileURLToPath(verify), '--root', root, '--package-dir', join(root, 'dist-pack'), '--archive-only', '--dev'], { encoding: 'utf8' });
+  assert.equal(archived.status, 0, archived.stderr);
   await writeFile(path, 'tampered');
-  const invalid = spawnSync(process.execPath, [verify.pathname, '--root', root, '--dev'], { encoding: 'utf8' });
+  const invalid = spawnSync(process.execPath, [fileURLToPath(verify), '--root', root, '--dev'], { encoding: 'utf8' });
   assert.notEqual(invalid.status, 0, 'tampered staging must not silently validate');
 });
 
@@ -43,11 +47,11 @@ test('repacking never carries removed files from an older ZIP', async () => {
   const suffix = process.platform === 'darwin' ? (process.arch === 'arm64' ? 'macos' : 'macos-intel') : process.platform === 'win32' ? (process.arch === 'arm64' ? 'windows-arm' : 'windows') : (process.arch === 'arm64' ? 'linux-arm' : 'linux');
   await writeFile(join(root, 'bin', `player-${suffix}${process.platform === 'win32' ? '.exe' : ''}`), 'fixture');
   await writeFile(join(root, 'dist', 'old.js'), 'old');
-  assert.equal(spawnSync(process.execPath, [pack.pathname, '--root', root, '--dev']).status, 0);
+  assert.equal(spawnSync(process.execPath, [fileURLToPath(pack), '--root', root, '--dev']).status, 0);
   const { unlink } = await import('node:fs/promises');
   await unlink(join(root, 'dist', 'old.js'));
-  assert.equal(spawnSync(process.execPath, [pack.pathname, '--root', root, '--dev']).status, 0);
-  const result = spawnSync(process.execPath, [verify.pathname, '--root', root, '--dev'], { encoding: 'utf8' });
+  assert.equal(spawnSync(process.execPath, [fileURLToPath(pack), '--root', root, '--dev']).status, 0);
+  const result = spawnSync(process.execPath, [fileURLToPath(verify), '--root', root, '--dev'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
 });
 
@@ -71,7 +75,7 @@ test('runtime source hashes must match the tools being packaged', async () => {
   await writeFile(join(runtime, `ffmpeg${extension}`), 'actual');
   await writeFile(join(runtime, `ffprobe${extension}`), 'actual');
   await writeFile(join(runtime, 'runtime.json'), JSON.stringify({ platform: suffix, source: { url: 'https://example.test/source' }, configure: '--enable-gpl --enable-libx264', license: 'GPL-3.0-or-later', selfContained: true, redistributable: true, dynamicLibraries: [], sha256: { [`ffmpeg${extension}`]: '0'.repeat(64), [`ffprobe${extension}`]: '0'.repeat(64) } }));
-  const packed = spawnSync(process.execPath, [pack.pathname, '--root', root, '--dev'], { encoding: 'utf8' });
+  const packed = spawnSync(process.execPath, [fileURLToPath(pack), '--root', root, '--dev'], { encoding: 'utf8' });
   assert.notEqual(packed.status, 0, 'valid archive digests must not hide false source-runtime metadata');
   assert.match(packed.stderr, /runtime|hash|checksum/i);
 });
@@ -92,7 +96,23 @@ test('self-contained redistribution requires corresponding source archives, not 
 
 test('formal packaging rejects missing platforms rather than adding placeholder binaries', async () => {
   const root = await fixture();
-  const result = spawnSync(process.execPath, [pack.pathname, '--root', root], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [fileURLToPath(pack), '--root', root], { encoding: 'utf8' });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /platform|binary|missing/i);
+});
+
+test('formal Windows package names the target platform explicitly', async () => {
+  const { parseRequestedPlatforms, artifactName } = await import('../scripts/pack-plugin.mjs');
+  assert.deepEqual(parseRequestedPlatforms('windows'), ['windows']);
+  assert.equal(artifactName('otools-uniplayer', '0.1.1', ['windows'], false), 'otools-uniplayer-0.1.1-windows.oplg');
+  assert.equal(artifactName('otools-uniplayer', '0.1.1', ['windows'], true), 'otools-uniplayer-0.1.1-dev-windows.oplg');
+});
+
+
+test('formal manifest removes development routing before packaging', () => {
+  const source = { packid: 'otools-uniplayer', version: '0.1.1', entry: 'dist/index.html', devUrl: 'http://127.0.0.1:6576', quickDev: true, sidecars: [{ id: 'player', bin: 'player' }] };
+  const released = productionManifest(source);
+  assert.equal(released.devUrl, undefined);
+  assert.equal(released.quickDev, undefined);
+  assert.equal(source.devUrl, 'http://127.0.0.1:6576');
 });

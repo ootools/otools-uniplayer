@@ -117,3 +117,10 @@ ea3c5973a6e8584dce04c97f3403890877cac0acf5953082b0baa7f80516645f  ffmpeg
 ```
 
 资源目录约 57 MiB，其中两可执行各约 22 MiB，完整对应源码归档随包携带；未制作其他五平台占位二进制，未提交/推送或远端发布。
+
+
+## Windows x64 运行时
+
+Windows x64 使用 `node scripts/portable-runtime.mjs build windows` 在 Ubuntu x64 runner 上构建锁定源码，依赖 MinGW-w64、nasm/yasm 和静态 x264；产物写入 `resources/ffmpeg/windows/`，包含 `ffmpeg.exe`、`ffprobe.exe`、依赖报告、源码归档、许可证和 `runtime.json`。
+
+复制到 Windows x64 runner 后执行 `node scripts/portable-runtime.mjs certify windows`。认证会在受限 PATH 和 Unicode 临时目录中执行版本检查、H.264/AAC 编码、probe、decode，并核对 PE 架构、系统 DLL 依赖、源码摘要与许可证；通过后才允许正式打包。Windows 包中的 sidecar 名称为 `bin/player-windows.exe`。

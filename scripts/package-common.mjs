@@ -11,10 +11,25 @@ export const platforms = [
   { suffix: 'linux', os: 'linux', arch: 'x64' },
   { suffix: 'linux-arm', os: 'linux', arch: 'arm64' },
 ];
+export function parsePlatformSuffixes(value) {
+  if (!value) return [];
+  return value.split(',').map((item) => item.trim()).filter(Boolean);
+}
 export function options() {
   const args = process.argv.slice(2);
   const rootAt = args.indexOf('--root');
-  return { root: rootAt >= 0 ? resolve(args[rootAt + 1]) : resolve(dirname(fileURLToPath(import.meta.url)), '..'), dev: args.includes('--dev') };
+  const platformsAt = args.indexOf('--platforms');
+  const packageDirAt = args.indexOf('--package-dir');
+  if (platformsAt >= 0 && !args[platformsAt + 1]) throw new Error('--platforms 需要至少一个平台后缀');
+  if (packageDirAt >= 0 && !args[packageDirAt + 1]) throw new Error('--package-dir 需要目录');
+  return {
+    root: rootAt >= 0 ? resolve(args[rootAt + 1]) : resolve(dirname(fileURLToPath(import.meta.url)), '..'),
+    dev: args.includes('--dev'),
+    platforms: platformsAt >= 0 ? parsePlatformSuffixes(args[platformsAt + 1]) : [],
+    platformsExplicit: platformsAt >= 0,
+    packageDir: packageDirAt >= 0 ? resolve(args[packageDirAt + 1]) : null,
+    archiveOnly: args.includes('--archive-only'),
+  };
 }
 export function currentPlatform() {
   const target = platforms.find(platform => platform.os === process.platform && platform.arch === process.arch);

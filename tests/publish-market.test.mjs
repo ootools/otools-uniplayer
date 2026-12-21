@@ -20,10 +20,11 @@ test('production manifest strips dev-only fields and keeps the market version', 
   assert.throws(() => productionManifest({ ...manifest, entry: '/abs/path' }), /entry/);
 });
 
-test('market payload reports only verified platforms with a single combined package', () => {
+test('market payload reports only verified platform packages', () => {
   const payload = marketPayload(manifest, 'ootools/otools-uniplayer', 'plugin-otools-uniplayer-v0.1.0', '0.1.0', ['macos']);
-  assert.equal(payload.packageMode, 0);
-  assert.equal(payload.packageUrl, 'https://github.com/ootools/otools-uniplayer/releases/download/plugin-otools-uniplayer-v0.1.0/otools-uniplayer-0.1.0.oplg');
+  assert.equal(payload.packageMode, 1);
+  assert.equal(payload.packageUrl, 'https://github.com/ootools/otools-uniplayer/releases/download/plugin-otools-uniplayer-v0.1.0/otools-uniplayer-0.1.0-macos.oplg');
+  assert.equal(payload.packageUrlMacos, payload.packageUrl);
   assert.equal(payload.supportMacos, true);
   assert.equal(payload.supportWindows, false);
   assert.equal(payload.supportLinux, false);
@@ -31,7 +32,7 @@ test('market payload reports only verified platforms with a single combined pack
   assert.equal(payload.minOtoolsVersion, undefined);
   assert.equal(payload.devUrl, undefined);
   assert.match(payload.logo, /raw\.githubusercontent\.com\/ootools\/otools-uniplayer\/plugin-otools-uniplayer-v0\.1\.0\/logo\.svg/);
-  assert.throws(() => marketPayload(manifest, 'ootools/otools-uniplayer', 'plugin-x', '0.1.0', []), /至少需要一个已打包平台/);
+  assert.throws(() => marketPayload(manifest, 'ootools/otools-uniplayer', 'plugin-x', '0.1.0', []), /至少需要一个.*平台/);
 });
 
 test('auth config accepts the platform PAT and rejects other shapes', () => {

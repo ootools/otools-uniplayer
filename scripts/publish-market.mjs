@@ -114,7 +114,7 @@ export async function main(env = process.env, fetcher = fetch, argv = process.ar
   const manifest = JSON.parse(fs.readFileSync(env.PLUGIN_MANIFEST || 'plugin.json', 'utf8'));
   validateAuthConfig(env.AUTH_MODE, env);
   const access = await credential(env.AUTH_MODE, env);
-  const packMeta = JSON.parse(fs.readFileSync('dist-pack/meta.json', 'utf8'));
+  const packMeta = JSON.parse(fs.readFileSync(env.PACK_META || 'dist-pack/meta.json', 'utf8'));
   await publishMarket(env.OTOOLS_MARKET_API || 'https://otools-api.lingyun.net/api/v1/otools/plugin/publish', access,
     marketPayload(manifest, env.GITHUB_REPOSITORY, env.RELEASE_TAG, env.RELEASE_VERSION, packMeta.platforms));
   console.log('插件市场已确认发布成功');

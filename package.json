@@ -1,6 +1,6 @@
 {
   "name": "otools-uniplayer",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "type": "module",
   "description": "Independent GPL-3.0-or-later video player for OTools tabs.",
